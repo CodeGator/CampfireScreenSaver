@@ -1,8 +1,8 @@
 # CampfireScreenSaver
 
 A screen saver for Windows, written in Rust: a campfire in a clearing, with stars between the
-trunks and now and then a pair of eyes in the brush. Monitors placed one above another show one
-night, so sparks and smoke climb from one screen into the next.
+trunks and now and then a pair of eyes in the brush. It shows on the main monitor; any others
+stay black.
 
 <p align="center">
   <a href="https://github.com/CodeGator/CampfireScreenSaver/actions/workflows/check.yml?query=branch%3Amain"><img alt="Check status" src="https://img.shields.io/github/actions/workflow/status/CodeGator/CampfireScreenSaver/check.yml?branch=main&style=flat-square&label=check&labelColor=16222c&logo=github&logoColor=white"></a>
@@ -43,7 +43,7 @@ The installer is not code-signed, so Windows may warn before running it.
 
 | Switch | Does |
 | --- | --- |
-| `/s` | Run full screen on every monitor |
+| `/s` | Run full screen: the fire on the main monitor, black on the others |
 | `/p <handle>` | Draw in the preview box |
 | `/c` or none | Show the settings |
 | `/x` or `/w` | Remove the Run key entry that older versions added |

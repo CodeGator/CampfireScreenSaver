@@ -146,7 +146,11 @@ fn clock_seed() -> u64 {
         .map_or(1, |d| d.as_nanos() as u64)
 }
 
-/// Runs full screen on every monitor until the user touches something.
+/// Marks a window that is only there to keep its monitor black.
+const BLANK: isize = 2;
+
+/// Runs full screen until the user touches something: the fire on the main monitor, and black on
+/// any others.
 pub fn run(options: &Options, turn: &Turn) -> Result<(), String> {
     register()?;
     let mut monitors: Vec<RECT> = Vec::new();
@@ -173,6 +177,7 @@ pub fn run(options: &Options, turn: &Turn) -> Result<(), String> {
     let world = clock_seed();
 
     let mut displays = Vec::new();
+    let mut blanks = Vec::new();
     for &bounds in &monitors {
         let window = create(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
@@ -180,12 +185,17 @@ pub fn run(options: &Options, turn: &Turn) -> Result<(), String> {
             bounds,
             null_mut(),
         )?;
-        let place = Place::of(main, sides(&bounds));
-        displays.push(Display::new(&gpu, options, window, world, place)?);
+        if sides(&bounds) == main {
+            displays.push(Display::new(&gpu, options, window, world, Place::MAIN)?);
+        } else {
+            // SAFETY: The window is our own, and the value is a flag, not a pointer.
+            unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, BLANK) };
+            blanks.push(window);
+        }
     }
-    for display in &displays {
+    for window in displays.iter().map(|d| d.window).chain(blanks) {
         // SAFETY: A handle that is stale or null only makes the call fail.
-        unsafe { ShowWindow(display.window, SW_SHOW) };
+        unsafe { ShowWindow(window, SW_SHOW) };
     }
     if let Some(display) = displays.first() {
         take_focus(display.window);
@@ -401,6 +411,9 @@ fn register() -> Result<(), String> {
         lpfnWndProc: Some(window_proc),
         hInstance: instance(),
         lpszClassName: name.as_ptr(),
+        // What a blank window is painted with.
+        // SAFETY: Takes no pointers.
+        hbrBackground: unsafe { GetStockObject(BLACK_BRUSH) },
         ..Default::default()
     };
     // SAFETY: `class` and the name it points to outlive the call, and the procedure has the
@@ -448,8 +461,13 @@ unsafe extern "system" fn window_proc(
     // SAFETY: These are the arguments Windows passed to the window procedure. The pointers given to
     // the calls inside are to locals.
     unsafe {
-        let preview = GetWindowLongPtrW(window, GWLP_USERDATA) != 0;
+        let kind = GetWindowLongPtrW(window, GWLP_USERDATA);
+        let preview = kind != 0 && kind != BLANK;
         match message {
+            // A blank window is painted black by Windows.
+            WM_ERASEBKGND | WM_PAINT if kind == BLANK => {
+                return DefWindowProcW(window, message, wparam, lparam);
+            }
             // Leave whatever is there until the first frame is drawn.
             WM_ERASEBKGND => return 1,
             WM_PAINT => {

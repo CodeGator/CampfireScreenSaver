@@ -38,17 +38,6 @@ impl Place {
         offset: [0.0, 0.0],
         scale: 1.0,
     };
-
-    /// From the desktop rectangles of the main screen and this one: left, top, right, bottom.
-    pub fn of(main: [i32; 4], here: [i32; 4]) -> Self {
-        let centre = |r: [i32; 4]| ((r[0] + r[2]) as f32 / 2.0, (r[1] + r[3]) as f32 / 2.0);
-        let (a, b) = (centre(main), centre(here));
-        let height = (main[3] - main[1]).max(1) as f32;
-        Self {
-            offset: [(b.0 - a.0) / height, (a.1 - b.1) / height],
-            scale: (here[3] - here[1]) as f32 / height,
-        }
-    }
 }
 
 /// 1 while the picture shows, falling to 0 once it has had `dark_after` seconds, so that nothing
@@ -182,14 +171,6 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_monitor_stacked_above_is_one_screen_up() {
-        let main = [0, 0, 3440, 1440];
-        assert_eq!(Place::of(main, main), Place::MAIN);
-        let above = Place::of(main, [0, -1440, 3440, 0]);
-        assert_eq!((above.offset, above.scale), ([0.0, 1.0], 1.0));
-    }
 
     #[test]
     fn goes_dark_only_when_asked() {
