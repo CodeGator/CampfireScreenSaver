@@ -72,30 +72,47 @@ fn heat(x: f32) -> vec3f {
     return mix(c, vec3f(1.0, 0.93, 0.62), smoothstep(0.76, 1.05, x));
 }
 
-// Tongues of flame rising from `q` = 0.
+// Turbulent flame rising from `q` = 0: a column of noise that is carried upward, torn
+// more the higher it goes, and cooled from a white core through yellow and orange to red.
 fn flames(q: vec2f) -> vec3f {
-    if (abs(q.x) > 0.34 || q.y < -0.06 || q.y > 0.68) {
+    if (abs(q.x) > 0.40 || q.y < -0.06 || q.y > 0.95) {
         return vec3f(0.0);
     }
     let t = u.time * u.pace;
     let y = max(q.y, 0.0);
-    let warp = vec2f(fbm(vec2f(q.x * 7.0, q.y * 5.0 - t * 2.1)) - 0.5,
-                     fbm(vec2f(q.x * 7.0 + 9.0, q.y * 5.0 - t * 2.4)) - 0.5);
-    var light = vec3f(0.0);
-    for (var k = 0.0; k < 5.0; k += 1.0) {
-        let lick = noise(t * (0.9 + 0.25 * k) + k * 13.0);
-        let root = (k - 2.0) * 0.060 + 0.018 * sin(t * 1.3 + k * 2.0);
-        let tall = (0.27 + 0.27 * lick) * (1.0 - 0.13 * abs(k - 2.0));
-        let v = y / tall;
-        let x = q.x - root * (1.0 - 0.55 * v) + warp.x * (0.03 + 0.20 * y);
-        let half = 0.060 * (1.0 - clamp(v, 0.0, 1.0)) + 0.004;
-        let body = 1.0 - abs(x) / half;
-        let torn = fbm(vec2f(x * 26.0 + k * 7.0, q.y * 11.0 - t * 4.2));
-        let burn = body * 0.85 + (torn - 0.55) * (0.5 + 1.3 * v) - v * v * 0.55 + warp.y * 0.3;
-        let a = smoothstep(0.0, 0.55, burn) * smoothstep(1.35, 0.6, v) * smoothstep(-0.05, 0.015, q.y);
-        light += heat(burn * (1.05 - 0.35 * v)) * a * 0.55;
+    // The whole body swells and sags, and leans a little with the draught.
+    let surge = 0.80 + 0.30 * noise(t * 1.7) + 0.12 * noise(t * 5.3 + 11.0);
+    let top = 0.62 * surge;
+    let v = y / top;
+    let lean = 0.05 * (noise(t * 0.9 + 3.0) - 0.5) * v * v * 2.0;
+    // Eddies that rise faster in the middle than at the edges.
+    let rise = t * 1.5;
+    let a = fbm(vec2f(q.x * 6.0, q.y * 4.0 - rise));
+    let b = fbm(vec2f(q.x * 11.0 + 5.0, q.y * 7.0 - rise * 1.7 + 9.0));
+    let c = fbm(vec2f(q.x * 22.0 - 3.0, q.y * 13.0 - rise * 2.4 + 21.0));
+    let x = q.x - lean + (a - 0.5) * (0.04 + 0.30 * v) + (b - 0.5) * 0.05 * v;
+    // Wide at the coals, a tapering tongue above.
+    let width = 0.215 * pow(max(1.0 - v, 0.0), 0.75) + 0.012;
+    let core = 1.0 - abs(x) / width;
+    // Ragged edges and holes that open up with height: the licks.
+    let rag = (b * 0.6 + c * 0.4) - 0.5;
+    let heat_here = core * (1.15 - 0.55 * v) + rag * (0.35 + 1.5 * v) - v * v * 0.45;
+    let alpha = smoothstep(0.02, 0.38, heat_here) * smoothstep(-0.07, 0.02, q.y);
+    var light = heat(clamp(heat_here, 0.0, 1.1) * (1.10 - 0.25 * v)) * alpha;
+    // The blue at the root, where the gas first burns.
+    light += vec3f(0.04, 0.12, 0.60) * smoothstep(0.05, 0.0, y) * smoothstep(0.3, 0.7, core) * 0.35 * alpha;
+    // Loose licks that tear away and climb on their own.
+    for (var k = 0.0; k < 3.0; k += 1.0) {
+        let life = fract(t * (0.45 + 0.1 * k) + k * 0.37);
+        let n = floor(t * (0.45 + 0.1 * k) + k * 0.37);
+        let lx = (hash2(n, k + u.world) - 0.5) * 0.20 * (1.0 - 0.4 * life);
+        let ly = (0.10 + 0.40 * life) * surge;
+        let d = (q - vec2f(lx + lean, ly)) / vec2f(0.022 + 0.014 * (1.0 - life), 0.075 * (1.0 - 0.5 * life));
+        let wob = fbm(vec2f(q.x * 20.0 + k * 5.0, q.y * 9.0 - rise * 2.0)) - 0.5;
+        let lick = smoothstep(1.0, 0.1, length(d) + wob * 0.6) * (1.0 - life) * smoothstep(0.0, 0.15, life);
+        light += heat(0.30 + 0.45 * (1.0 - life)) * lick * 0.8;
     }
-    return vec3f(1.0) - exp(-light * 1.5);
+    return vec3f(1.0) - exp(-light * 1.6);
 }
 
 fn capsule(p: vec2f, a: vec2f, b: vec2f) -> vec2f {
@@ -235,7 +252,7 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
     let shades = array<vec3f, 3>(vec3f(0.0075, 0.0095, 0.017), vec3f(0.0045, 0.0050, 0.0085), vec3f(0.0020, 0.0018, 0.0024));
     var bark = shades[u32(depth)];
     // Firelight catches the near sides, most on the nearer trunks.
-    let reach = exp(-length((w - base) * vec2f(1.0, 0.8)) * 2.3) * flicker();
+    let reach = exp(-length((w - base) * vec2f(1.0, 0.8)) * 1.9) * flicker() * 1.4;
     let grain = 0.45 + 1.1 * noise2(vec2f(across * 4.0 + depth * 9.0, w.y * 34.0));
     bark += vec3f(0.23, 0.080, 0.020) * reach * pow(edge, 1.6) * grain * (0.35 + 0.35 * depth);
     // Roots sink unevenly into the leaf litter.
@@ -323,7 +340,8 @@ fn scene(p: vec2f) -> vec3f {
              * (0.7 + 0.3 * sin(t * (1.0 + hash(h * 71.0)) + h * 900.0)) * smoothstep(-0.05, 0.3, w.y);
     }
     // Firelight hanging in the air and pooled on the ground.
-    col += vec3f(0.20, 0.060, 0.012) * f * exp(-length(q * vec2f(1.0, 1.25)) * 3.6);
+    col += vec3f(0.20, 0.060, 0.012) * f * exp(-length(q * vec2f(1.0, 1.25)) * 3.6)
+         + vec3f(0.07, 0.022, 0.005) * f * exp(-length(q * vec2f(0.8, 1.0)) * 1.3);
     if (w.y < base.y + 0.03) {
         let ground = smoothstep(0.012, -0.017, w.y - base.y - 0.007 * noise(w.x * 9.0));
         let dirt = vec3f(0.004, 0.003, 0.003) + vec3f(0.19, 0.070, 0.018) * f * exp(-length(q * vec2f(1.0, 3.2)) * 3.8)
