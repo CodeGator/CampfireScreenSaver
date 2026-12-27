@@ -98,9 +98,7 @@ fn flames(q: vec2f) -> vec3f {
     let rag = (b * 0.6 + c * 0.4) - 0.5;
     let heat_here = core * (1.15 - 0.55 * v) + rag * (0.35 + 1.5 * v) - v * v * 0.45;
     let alpha = smoothstep(0.02, 0.38, heat_here) * smoothstep(-0.07, 0.02, q.y);
-    var light = heat(clamp(heat_here, 0.0, 1.1) * (1.10 - 0.25 * v)) * alpha;
-    // The blue at the root, where the gas first burns.
-    light += vec3f(0.04, 0.12, 0.60) * smoothstep(0.05, 0.0, y) * smoothstep(0.3, 0.7, core) * 0.35 * alpha;
+    var light = heat(clamp(heat_here, 0.0, 0.95) * (1.0 - 0.25 * v)) * alpha;
     // Loose licks that tear away and climb on their own.
     for (var k = 0.0; k < 3.0; k += 1.0) {
         let life = fract(t * (0.45 + 0.1 * k) + k * 0.37);
@@ -138,6 +136,11 @@ fn log_at(q: vec2f, a: vec2f, b: vec2f, r: f32, col: vec3f, k: f32) -> vec3f {
     var wood = vec3f(0.052, 0.028, 0.018) * (0.35 + 1.3 * bark);
     wood += vec3f(0.55, 0.20, 0.04) * pow(clamp(d.x / r, 0.0, 1.0), 4.0) * hot * 0.45 * flicker();
     wood += heat(0.45) * smoothstep(0.55, 0.70, crack) * hot * breathe;
+    // The flames light the upper side, and the bark is ridged along the length.
+    let along = capsule(q, a, b);
+    let up = (q.y - (a.y + (b.y - a.y) * along.y)) / r;
+    wood *= 0.7 + 0.6 * noise2(vec2f(l.x * 14.0 + k, l.y * 220.0));
+    wood += vec3f(0.50, 0.17, 0.035) * smoothstep(-0.1, 1.0, up) * hot * flicker() * 0.32;
     return mix(col, wood, smoothstep(px, -px, d.x - r * (0.92 + 0.16 * noise2(vec2f(l.x * 40.0, k)))));
 }
 
@@ -152,8 +155,12 @@ fn stone(q: vec2f, at: vec2f, size: f32, col: vec3f, k: f32) -> vec3f {
     let toward = normalize(vec2f(-at.x, 0.14));
     let lit = pow(clamp(dot(normalize(e + vec2f(0.0, 0.001)), toward) * 0.5 + 0.5, 0.0, 1.0), 3.0);
     let grain = 0.6 + 0.8 * fbm(q * 90.0 + k);
-    let rock = vec3f(0.020, 0.016, 0.015) + vec3f(0.34, 0.13, 0.035) * lit * flicker() * exp(-abs(at.x) * 1.4);
-    return mix(col, rock * grain, smoothstep(px, -px, d));
+    let top = smoothstep(0.0, 1.0, e.y);
+    let speck = 0.75 + 0.5 * smoothstep(0.55, 0.8, noise2(q * 260.0 + k));
+    let rock = vec3f(0.020, 0.016, 0.015) + vec3f(0.34, 0.13, 0.035) * (lit + 0.35 * top) * flicker() * exp(-abs(at.x) * 1.4);
+    // Soot where the stone meets the ground.
+    let sooted = 1.0 - 0.6 * smoothstep(-0.2, -0.95, e.y);
+    return mix(col, rock * grain * speck * sooted, smoothstep(px, -px, d));
 }
 
 // Embers in sheets that rise at different speeds, one to a cell, so a pixel
@@ -358,7 +365,11 @@ fn scene(p: vec2f) -> vec3f {
         let ground = smoothstep(0.012, -0.017, w.y - base.y - 0.007 * noise(w.x * 9.0));
         let dirt = vec3f(0.004, 0.003, 0.003) + vec3f(0.19, 0.070, 0.018) * f * exp(-length(q * vec2f(1.0, 3.2)) * 3.8)
                  * (0.45 + 1.1 * fbm(vec2f(w.x * 40.0, w.y * 130.0)));
-        col = mix(col, dirt, ground);
+        let litter = 0.55 + 0.9 * smoothstep(0.5, 0.8, noise2(vec2f(w.x * 85.0, w.y * 320.0)));
+        let ash = exp(-pow(length(q * vec2f(1.0, 2.6)) / 0.30, 2.0));
+        let scorch = vec3f(0.030, 0.026, 0.024) * ash * (0.5 + fbm(vec2f(w.x * 90.0, w.y * 300.0)));
+        let ring = exp(-pow(length(q * vec2f(1.0, 2.6) - vec2f(0.0, -0.10)) - 0.40, 2.0) * 90.0);
+        col = mix(col, (dirt * litter + scorch) * (1.0 - 0.5 * ring), ground);
     }
 
     col = trunks(w, base, col, 0.0);
@@ -373,8 +384,8 @@ fn scene(p: vec2f) -> vec3f {
         let drift = q.x + 0.10 * (noise2(vec2f(q.y * 2.4 - t * 0.22, 4.0)) - 0.5) * q.y * 3.0;
         let puff = fbm(vec2f(drift * 9.0, q.y * 5.0 - t * 0.55));
         let column = exp(-pow(drift / (0.07 + 0.16 * q.y), 2.0));
-        col += mix(vec3f(0.075, 0.035, 0.022), vec3f(0.016, 0.018, 0.026), smoothstep(0.2, 0.9, q.y))
-             * column * smoothstep(0.42, 0.75, puff) * smoothstep(0.2, 0.45, q.y) * exp(-q.y * 0.9) * u.smoke;
+        col += mix(vec3f(0.11, 0.050, 0.028), vec3f(0.024, 0.026, 0.038), smoothstep(0.2, 0.9, q.y))
+             * column * smoothstep(0.30, 0.70, puff) * smoothstep(0.12, 0.35, q.y) * exp(-q.y * 0.7) * u.smoke * 2.6;
     }
 
     if (abs(q.x) < 0.45 && q.y > -0.18 && q.y < 0.72) {
@@ -387,7 +398,7 @@ fn scene(p: vec2f) -> vec3f {
         let bed = length(q * vec2f(1.0, 3.4) + vec2f(0.0, 0.05));
         let coals = fbm(vec2f(q.x * 60.0, q.y * 110.0) + vec2f(0.0, t * 0.12));
         let glowing = 0.55 + 0.6 * noise2(q * 40.0 + vec2f(t * 0.5, -t * 0.3));
-        col = mix(col, heat(0.82 * smoothstep(0.36, 0.78, coals) * glowing * (1.0 - bed * 3.4)), smoothstep(0.22, 0.12, bed));
+        col = mix(col, heat(0.62 * smoothstep(0.40, 0.80, coals) * glowing * (1.0 - bed * 3.0)) + vec3f(0.02, 0.006, 0.002), smoothstep(0.22, 0.12, bed));
         // Thinner low down, so the logs show through the fire.
         let fire = flames(q - vec2f(0.0, 0.028));
         col = col * (1.0 - 0.35 * fire.r) + fire * (0.55 + 0.45 * smoothstep(0.02, 0.17, q.y));
