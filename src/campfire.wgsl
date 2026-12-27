@@ -188,11 +188,13 @@ fn sparks(w: vec2f, base: vec2f) -> vec3f {
         let fade = 1.0 - high / die;
         let jig = vec2f(sin(t * (2.0 + 3.0 * hash(h * 31.0)) + h * 80.0), cos(t * 2.3 + h * 50.0)) * 0.10;
         let at = vec2f(0.3 + 0.4 * hash(h * 517.0), 0.3 + 0.4 * hash(h * 239.0)) + jig;
-        let d = length((fract(g) - at) * cells * vec2f(1.0, 0.6));
-        let size = 0.0013 + 0.0020 * hash(h * 667.0);
+        let rank = hash(h * 667.0);
+        // Streaked by their climb; the hot young ones the most.
+        let d = length((fract(g) - at) * cells * vec2f(1.0, 0.45 + 0.2 * (1.0 - fade)));
+        let size = 0.0009 + 0.0014 * rank * rank;
         let wink = 0.7 + 0.3 * sin(t * 13.0 + h * 700.0);
-        light += heat(0.35 + 0.55 * fade) * (smoothstep(size * 1.6, size * 0.2, d) + 0.10 * smoothstep(0.009, 0.0, d))
-               * sqrt(fade) * wink * smoothstep(0.02, 0.07, high) * smoothstep(crowd, crowd * 0.8, h) * 1.4;
+        light += heat(0.35 + 0.55 * fade) * (smoothstep(size * 1.6, size * 0.2, d) * (0.5 + 0.9 * rank) + (0.05 + 0.25 * rank * rank) * smoothstep(0.012, 0.0, d))
+               * sqrt(fade) * wink * smoothstep(0.08, 0.22, high) * smoothstep(crowd, crowd * 0.8, h) * 1.6;
     }
     return light;
 }
@@ -211,6 +213,7 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
     var wood = 0.0;
     var edge = 0.0;
     var across = 0.0;
+    var at_id = 0.0;
     for (var j = -1.0; j <= 1.0; j += 1.0) {
         let c = floor(x / gap) + j;
         let h = hash2(c + depth * 37.0, u.world + 3.0);
@@ -229,6 +232,7 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
         if (cover > wood) {
             wood = cover;
             across = off / half;
+            at_id = h * 50.0;
             // Which side faces the fire.
             edge = clamp(-across * sign(at), 0.0, 1.0);
         }
@@ -249,12 +253,20 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
     if (wood <= 0.0) {
         return col;
     }
-    let shades = array<vec3f, 3>(vec3f(0.0075, 0.0095, 0.017), vec3f(0.0045, 0.0050, 0.0085), vec3f(0.0020, 0.0018, 0.0024));
+    let shades = array<vec3f, 3>(vec3f(0.016, 0.022, 0.040), vec3f(0.008, 0.011, 0.021), vec3f(0.0030, 0.0035, 0.0055));
     var bark = shades[u32(depth)];
     // Firelight catches the near sides, most on the nearer trunks.
     let reach = exp(-length((w - base) * vec2f(1.0, 0.8)) * 1.9) * flicker() * 1.4;
-    let grain = 0.45 + 1.1 * noise2(vec2f(across * 4.0 + depth * 9.0, w.y * 34.0));
+    // Long ridges of bark, running up the trunk, with the odd crack across.
+    let ridge = noise2(vec2f(across * 7.0 + depth * 9.0 + at_id, w.y * 2.2))
+              * (0.6 + 0.4 * noise2(vec2f(across * 19.0 + at_id, w.y * 9.0)));
+    let grain = 0.25 + 1.5 * ridge;
+    bark *= 0.55 + 0.9 * ridge;
     bark += vec3f(0.23, 0.080, 0.020) * reach * pow(edge, 1.6) * grain * (0.35 + 0.35 * depth);
+    // Cold moonlight on the side away from the fire, and mist hanging low in the clearing.
+    bark += vec3f(0.006, 0.012, 0.026) * (1.0 - edge) * grain * (1.0 - 0.35 * depth);
+    let mist = exp(-max(w.y - foot, 0.0) * 5.0) * (1.0 - 0.4 * depth);
+    bark = mix(bark, vec3f(0.020, 0.028, 0.050), mist * 0.35);
     // Roots sink unevenly into the leaf litter.
     let rooted = smoothstep(-0.030, 0.022, w.y - foot + 0.020 * (noise2(vec2f(x * 45.0, depth)) - 0.5));
     return mix(col, bark, wood * rooted);
