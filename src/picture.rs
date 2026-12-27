@@ -7,7 +7,7 @@ use crate::scene::{Place, Scene};
 
 const WIDTH: u32 = 1720;
 const HEIGHT: u32 = 720;
-/// Eyes are showing at this moment.
+/// Something is walking past in the background at this moment.
 const SECONDS: f32 = 11.0;
 
 fn picture(gpu: &Gpu, options: &Options, place: Place) -> Vec<u8> {
@@ -104,4 +104,52 @@ fn every_ember_setting_draws_a_fire() {
     }
     // What a monitor stacked above would show.
     save("above", &picture(&gpu, &Options::default(), above));
+}
+
+/// Times frames at a big monitor's size: `cargo test --release -- --ignored --nocapture frame_time`.
+#[test]
+#[ignore = "needs a graphics card, and is for measuring"]
+fn frame_time() {
+    let gpu = Gpu::new().unwrap();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let (width, height) = (3440, 1440);
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let view = target.create_view(&Default::default());
+    let wait = || {
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+    };
+    // At moments when the walker is out and when it is not.
+    for start in [11.0, 25.0, 60.0, 100.0] {
+        let options = Options::default();
+        let scene = Scene::new(&gpu, &options, format, 7, Place::MAIN);
+        for _ in 0..5 {
+            scene.draw(&gpu, &view, (width, height), start, 1.0);
+        }
+        wait();
+        let began = std::time::Instant::now();
+        for i in 0..40 {
+            scene.draw(&gpu, &view, (width, height), start + i as f32 / 60.0, 1.0);
+        }
+        wait();
+        println!(
+            "at {start}s: {:.2} ms a frame",
+            began.elapsed().as_secs_f64() * 1000.0 / 40.0
+        );
+    }
 }

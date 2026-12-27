@@ -16,9 +16,6 @@ pub const QUALITIES: [(&str, f32); 3] = [("Low", 0.5), ("Medium", 0.75), ("High"
 /// How many embers fly, with how thickly the shader scatters them.
 pub const EMBERS: [(&str, f32); 3] = [("Few", 0.3), ("Some", 0.62), ("Many", 0.95)];
 
-/// How often eyes show in the brush, with the seconds between them; 0 for never.
-pub const EYES: [(&str, f32); 3] = [("Off", 0.0), ("Rarely", 45.0), ("Now and then", 15.0)];
-
 /// How much smoke rises, as a share of what was designed.
 pub const SMOKE: [(&str, f32); 3] = [("None", 0.0), ("Light", 1.0), ("Thick", 2.4)];
 
@@ -50,8 +47,6 @@ pub struct Options {
     pub embers: String,
     /// From calm to lively.
     pub activity: i32,
-    /// One of the names in `EYES`.
-    pub eyes: String,
     /// One of the names in `SMOKE`.
     pub smoke: String,
     /// One of the times in `DARK_AFTER`.
@@ -67,7 +62,6 @@ impl Default for Options {
             quality: "High".to_string(),
             embers: EMBERS[1].0.to_string(),
             activity: 3,
-            eyes: EYES[2].0.to_string(),
             smoke: SMOKE[1].0.to_string(),
             dark_minutes: 30,
             battery_saver: true,
@@ -95,7 +89,6 @@ impl Options {
         take(&map, "Quality", &mut options.quality);
         take(&map, "Embers", &mut options.embers);
         take(&map, "Activity", &mut options.activity);
-        take(&map, "Eyes", &mut options.eyes);
         take(&map, "Smoke", &mut options.smoke);
         take(&map, "DarkMinutes", &mut options.dark_minutes);
         take(&map, "BatterySaver", &mut options.battery_saver);
@@ -120,11 +113,6 @@ impl Options {
 
     pub fn embers(&self) -> f32 {
         value(&EMBERS, &self.embers, 1)
-    }
-
-    /// The seconds from one pair of eyes to the next; 0 for none.
-    pub fn eyes_period(&self) -> f32 {
-        value(&EYES, &self.eyes, 2)
     }
 
     pub fn smoke(&self) -> f32 {
@@ -237,12 +225,12 @@ mod tests {
     #[test]
     fn round_trips() {
         let json = concat!(
-            r#"{"Quality":"Low","Embers":"Many","Activity":5,"Eyes":"Off","Smoke":"Thick","#,
+            r#"{"Quality":"Low","Embers":"Many","Activity":5,"Smoke":"Thick","#,
             r#""DarkMinutes":0,"BatterySaver":false}"#
         );
         let options = Options::from_json(json);
         assert_eq!((options.detail(), options.embers()), (0.5, 0.95));
-        assert_eq!((options.eyes_period(), options.smoke()), (0.0, 2.4));
+        assert_eq!(options.smoke(), 2.4);
         assert_eq!(options.dark_after(), None);
         assert_eq!(serde_json::to_string(&options).unwrap(), json);
     }

@@ -1,7 +1,7 @@
 //! The settings dialog, and the helpers it shares with the About window.
 
 use crate::about;
-use crate::options::{ACTIVITY, DARK_AFTER, EMBERS, EYES, Options, QUALITIES, SMOKE};
+use crate::options::{ACTIVITY, DARK_AFTER, EMBERS, Options, QUALITIES, SMOKE};
 use crate::win::{TITLE, error_box_over, instance, wide};
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
@@ -19,7 +19,6 @@ const ID_ABOUT: i32 = 100;
 const ID_QUALITY: i32 = 101;
 const ID_EMBERS: i32 = 102;
 const ID_SMOKE: i32 = 103;
-const ID_EYES: i32 = 115;
 const ID_ACTIVITY: i32 = 104;
 const ID_ACTIVITY_LABEL: i32 = 105;
 const ID_DARK: i32 = 106;
@@ -359,17 +358,14 @@ pub fn show(options: &Options) {
         [156, 33, 136, 200],
     );
 
-    child(window, "STATIC", "Watching Eyes:", 0, -1, [12, 69, 136, 23]);
-    let eyes: Vec<&str> = EYES.iter().map(|e| e.0).collect();
-    combo(window, ID_EYES, &eyes, &options.eyes, [14, 93, 134, 200]);
-    child(window, "STATIC", "Smoke:", 0, -1, [156, 69, 136, 23]);
+    child(window, "STATIC", "Smoke:", 0, -1, [12, 69, 280, 23]);
     let smokes: Vec<&str> = SMOKE.iter().map(|s| s.0).collect();
     combo(
         window,
         ID_SMOKE,
         &smokes,
         &options.smoke,
-        [156, 93, 136, 200],
+        [14, 93, 278, 200],
     );
     child(
         window,
@@ -449,9 +445,6 @@ fn save(dialog: HWND) -> bool {
     }
     if let Some(&(name, _)) = EMBERS.get(selection(dialog, ID_EMBERS)) {
         options.embers = name.to_string();
-    }
-    if let Some(&(name, _)) = EYES.get(selection(dialog, ID_EYES)) {
-        options.eyes = name.to_string();
     }
     if let Some(&(name, _)) = SMOKE.get(selection(dialog, ID_SMOKE)) {
         options.smoke = name.to_string();

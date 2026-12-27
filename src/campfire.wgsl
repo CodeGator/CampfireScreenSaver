@@ -12,8 +12,8 @@ struct Uniforms {
     scale: f32,
     // How thickly the embers fly.
     embers: f32,
-    // Seconds from one pair of eyes to the next; 0 for none.
-    eyes_every: f32,
+    // Seconds from one walk past to the next; 0 for none.
+    walk_every: f32,
     // How much smoke; 1 is as designed.
     smoke: f32,
 }
@@ -82,7 +82,7 @@ fn flames(q: vec2f) -> vec3f {
     let y = max(q.y, 0.0);
     // The whole body swells and sags, and leans a little with the draught.
     let surge = 0.80 + 0.30 * noise(t * 1.7) + 0.12 * noise(t * 5.3 + 11.0);
-    let top = 0.62 * surge;
+    let top = 0.44 * surge;
     let v = y / top;
     let lean = 0.05 * (noise(t * 0.9 + 3.0) - 0.5) * v * v * 2.0;
     // Eddies that rise faster in the middle than at the edges.
@@ -92,7 +92,7 @@ fn flames(q: vec2f) -> vec3f {
     let c = fbm(vec2f(q.x * 22.0 - 3.0, q.y * 13.0 - rise * 2.4 + 21.0));
     let x = q.x - lean + (a - 0.5) * (0.04 + 0.30 * v) + (b - 0.5) * 0.05 * v;
     // Wide at the coals, a tapering tongue above.
-    let width = 0.215 * pow(max(1.0 - v, 0.0), 0.75) + 0.012;
+    let width = 0.165 * pow(max(1.0 - v, 0.0), 0.75) + 0.010;
     let core = 1.0 - abs(x) / width;
     // Ragged edges and holes that open up with height: the licks.
     let rag = (b * 0.6 + c * 0.4) - 0.5;
@@ -103,7 +103,7 @@ fn flames(q: vec2f) -> vec3f {
     for (var k = 0.0; k < 3.0; k += 1.0) {
         let life = fract(t * (0.45 + 0.1 * k) + k * 0.37);
         let n = floor(t * (0.45 + 0.1 * k) + k * 0.37);
-        let lx = (hash2(n, k + u.world) - 0.5) * 0.20 * (1.0 - 0.4 * life);
+        let lx = (hash2(n, k + u.world) - 0.5) * 0.15 * (1.0 - 0.4 * life);
         let ly = (0.10 + 0.40 * life) * surge;
         let d = (q - vec2f(lx + lean, ly)) / vec2f(0.022 + 0.014 * (1.0 - life), 0.075 * (1.0 - 0.5 * life));
         let wob = fbm(vec2f(q.x * 20.0 + k * 5.0, q.y * 9.0 - rise * 2.0)) - 0.5;
@@ -145,8 +145,18 @@ fn log_at(q: vec2f, a: vec2f, b: vec2f, r: f32, col: vec3f, k: f32) -> vec3f {
 }
 
 fn stone(q: vec2f, at: vec2f, size: f32, col: vec3f, k: f32) -> vec3f {
-    let e = (q - at) / vec2f(size, size * 0.62);
-    let d = (length(e) - 1.0 + 0.22 * (noise2(e * 2.3 + k * 9.0) - 0.5)) * size * 0.62;
+    // Each has its own proportions and lean, and some are angular where others are round.
+    let squat = 0.42 + 0.40 * hash(k * 3.1 + 2.0);
+    let tilt = (hash(k * 5.3 + 1.0) - 0.5) * 0.7;
+    let rot = vec2f(cos(tilt), sin(tilt));
+    let r = q - at;
+    let e = vec2f(r.x * rot.x + r.y * rot.y, r.y * rot.x - r.x * rot.y) / vec2f(size, size * squat);
+    let ang = atan2(e.y, e.x);
+    let blocky = hash(k * 7.7 + 4.0);
+    let outline = 1.0 + (0.10 + 0.14 * blocky) * sin(ang * 3.0 + k * 5.0)
+                + 0.08 * blocky * sin(ang * 5.0 + k * 2.0)
+                + 0.12 * (noise2(e * 2.3 + k * 9.0) - 0.5);
+    let d = (length(e) - outline) * size * squat;
     let px = u.scale / u.res.y;
     if (d > px) {
         return col;
@@ -156,11 +166,13 @@ fn stone(q: vec2f, at: vec2f, size: f32, col: vec3f, k: f32) -> vec3f {
     let lit = pow(clamp(dot(normalize(e + vec2f(0.0, 0.001)), toward) * 0.5 + 0.5, 0.0, 1.0), 3.0);
     let grain = 0.6 + 0.8 * fbm(q * 90.0 + k);
     let top = smoothstep(0.0, 1.0, e.y);
+    // Faint planes where a stone has broken.
+    let facet = 0.82 + 0.36 * step(0.5, fract(ang * 0.9 + k));
     let speck = 0.75 + 0.5 * smoothstep(0.55, 0.8, noise2(q * 260.0 + k));
     let rock = vec3f(0.020, 0.016, 0.015) + vec3f(0.34, 0.13, 0.035) * (lit + 0.35 * top) * flicker() * exp(-abs(at.x) * 1.4);
     // Soot where the stone meets the ground.
     let sooted = 1.0 - 0.6 * smoothstep(-0.2, -0.95, e.y);
-    return mix(col, rock * grain * speck * sooted, smoothstep(px, -px, d));
+    return mix(col, rock * grain * speck * sooted * facet, smoothstep(px, -px, d));
 }
 
 // Embers in sheets that rise at different speeds, one to a cell, so a pixel
@@ -168,7 +180,8 @@ fn stone(q: vec2f, at: vec2f, size: f32, col: vec3f, k: f32) -> vec3f {
 fn sparks(w: vec2f, base: vec2f) -> vec3f {
     var light = vec3f(0.0);
     let high = w.y - base.y;
-    if (high < 0.0 || abs(w.x - base.x) > 0.85) {
+    // They only thin out sideways, and burn out before a certain height.
+    if (high < 0.0 || high > 1.6 || abs(w.x - base.x) > 2.3 * (0.085 + 0.13 * high) + 0.09 * high + 0.05) {
         return light;
     }
     let t = u.time * u.pace;
@@ -183,12 +196,12 @@ fn sparks(w: vec2f, base: vec2f) -> vec3f {
         let h = hash2(cell.x + l * 71.0, cell.y + u.world);
         // Thick over the flames, thinning out to the sides.
         let x = (cell.x + 0.5 - 0.37 * l) * cells.x;
-        let crowd = u.embers * exp(-pow(x / (0.085 + 0.13 * high), 2.0));
+        let crowd = 0.4 * u.embers * exp(-pow(x / (0.085 + 0.13 * high), 2.0));
         if (h >= crowd) {
             continue;
         }
         // Each burns out at its own height; a few climb a very long way.
-        let die = 0.16 + 1.9 * pow(hash(h * 913.0), 2.2);
+        let die = 0.14 + 1.4 * pow(hash(h * 913.0), 2.2);
         if (high > die) {
             continue;
         }
@@ -206,12 +219,14 @@ fn sparks(w: vec2f, base: vec2f) -> vec3f {
     return light;
 }
 
-// One rank of trunks standing round the clearing. `depth` 0 is the farthest.
+// One rank of trunks standing round the clearing. `depth` runs from -2, the farthest and
+// haziest, to 2, the nearest.
 fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
-    let spacing = array<f32, 3>(0.105, 0.235, 0.500);
-    let gap = spacing[u32(depth)];
+    let rank = u32(depth + 2.0);
+    let spacing = array<f32, 5>(0.050, 0.072, 0.105, 0.235, 0.500);
+    let gap = spacing[rank];
     // The wood slides by very slowly, nearer ranks a little faster.
-    let x = w.x + 0.05 * sin(u.time / 170.0) * (1.0 + depth * 0.6);
+    let x = w.x + 0.05 * sin(u.time / 170.0) * max(1.0 + depth * 0.6, 0.3);
     let foot = base.y + 0.055 - depth * 0.085;
     if (w.y < foot - 0.03) {
         return col;
@@ -231,7 +246,7 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
         }
         let rise = w.y - foot;
         let lean = (hash(h * 977.0) - 0.5) * 0.12;
-        let bend = 0.012 * (noise(w.y * 3.0 + h * 90.0) - 0.5) * (1.0 + depth);
+        let bend = 0.012 * (noise(w.y * 3.0 + h * 90.0) - 0.5) * max(1.0 + depth, 0.3);
         let thick = gap * (0.15 + 0.10 * hash(h * 613.0));
         let half = thick * (1.0 - 0.22 * clamp(rise, 0.0, 1.8) / 1.8 + 0.7 * exp(-max(rise, 0.0) * 28.0));
         let off = x - at - lean * rise - bend;
@@ -244,9 +259,14 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
             edge = clamp(-across * sign(at), 0.0, 1.0);
         }
         // A few boughs reach out, climbing.
-        for (var k = 0.0; k < 4.0; k += 1.0) {
+        // Too far off for boughs to show.
+        for (var k = 0.0; k < select(0.0, 4.0, depth > -1.5); k += 1.0) {
             let n = hash(h * 89.0 + k * 17.0);
             let start = vec2f(0.0, 0.17 + k * 0.36 + 0.2 * n);
+            // A bough reaches only so far up and out from where it starts.
+            if (abs(rise - start.y) > 0.22 || abs(x - at - lean * rise) > gap * 0.8 + thick) {
+                continue;
+            }
             let way = select(-1.0, 1.0, hash(n * 53.0) > 0.5);
             let tip = start + vec2f(way * gap * (0.30 + 0.45 * n), 0.06 + 0.12 * hash(n * 71.0));
             let q = vec2f(x - at - lean * rise, rise);
@@ -260,8 +280,8 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
     if (wood <= 0.0) {
         return col;
     }
-    let shades = array<vec3f, 3>(vec3f(0.016, 0.022, 0.040), vec3f(0.008, 0.011, 0.021), vec3f(0.0030, 0.0035, 0.0055));
-    var bark = shades[u32(depth)];
+    let shades = array<vec3f, 5>(vec3f(0.022, 0.031, 0.058), vec3f(0.019, 0.026, 0.050), vec3f(0.016, 0.022, 0.040), vec3f(0.008, 0.011, 0.021), vec3f(0.0030, 0.0035, 0.0055));
+    var bark = shades[rank];
     // Firelight catches the near sides, most on the nearer trunks.
     let reach = exp(-length((w - base) * vec2f(1.0, 0.8)) * 1.9) * flicker() * 1.4;
     // Long ridges of bark, running up the trunk, with the odd crack across.
@@ -269,11 +289,16 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
               * (0.6 + 0.4 * noise2(vec2f(across * 19.0 + at_id, w.y * 9.0)));
     let grain = 0.25 + 1.5 * ridge;
     bark *= 0.55 + 0.9 * ridge;
-    bark += vec3f(0.23, 0.080, 0.020) * reach * pow(edge, 1.6) * grain * (0.35 + 0.35 * depth);
+    bark += vec3f(0.23, 0.080, 0.020) * reach * pow(edge, 1.6) * grain * max(0.35 + 0.35 * depth, 0.05);
     // Cold moonlight on the side away from the fire, and mist hanging low in the clearing.
     bark += vec3f(0.006, 0.012, 0.026) * (1.0 - edge) * grain * (1.0 - 0.35 * depth);
-    let mist = exp(-max(w.y - foot, 0.0) * 5.0) * (1.0 - 0.4 * depth);
+    let mist = exp(-max(w.y - foot, 0.0) * 5.0) * clamp(1.0 - 0.4 * depth, 0.0, 1.0);
     bark = mix(bark, vec3f(0.020, 0.028, 0.050), mist * 0.35);
+    // The farther off, the more of the night's haze lies between, and the less the trunk shows.
+    let haze = array<f32, 5>(0.80, 0.62, 0.38, 0.14, 0.0);
+    // Towards the sky's own colour, not what is behind: no star may show through a trunk.
+    let fog = mix(vec3f(0.030, 0.043, 0.084), vec3f(0.011, 0.019, 0.050), smoothstep(-0.2, 1.0, w.y)) + vec3f(0.004, 0.006, 0.012);
+    bark = mix(bark, fog, haze[rank]);
     // Roots sink unevenly into the leaf litter.
     let rooted = smoothstep(-0.030, 0.022, w.y - foot + 0.020 * (noise2(vec2f(x * 45.0, depth)) - 0.5));
     return mix(col, bark, wood * rooted);
@@ -301,71 +326,67 @@ fn underbrush(w: vec2f, base: vec2f, col: vec3f) -> vec3f {
     return mix(col, leaf, cover);
 }
 
-// Something out there is watching.
-fn eyes(w: vec2f, base: vec2f) -> vec3f {
-    let every = u.eyes_every;
-    if (every <= 0.0) {
-        return vec3f(0.0);
+// Where the hearth is: it creeps from side to side so that nothing sits still for long.
+fn hearth_base(t: f32) -> vec2f {
+    return vec2f(0.12 * sin(t / 143.0), -0.23 + 0.008 * sin(t / 59.0));
+}
+
+fn seg(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+    let ab = b - a;
+    return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+
+// Something very tall and very dark walks past, far back among the trees, now and then.
+fn bigfoot(w: vec2f, base: vec2f) -> f32 {
+    let period = u.walk_every;
+    if (period <= 0.0) {
+        return 0.0;
     }
-    let slot = floor((u.time + 9.0) / every);
-    let n = slot * 7.7 + u.world;
-    let since = u.time + 9.0 - slot * every - hash(n * 1.3) * (every - 6.0) - 1.0;
-    let stay = 3.0 + 2.0 * hash(n * 2.9);
-    if (since < 0.0 || since > stay) {
-        return vec3f(0.0);
+    let walk = 34.0;
+    let clock = u.time + 47.0;
+    let slot = floor(clock / period);
+    let n = slot * 5.3 + u.world + 100.0;
+    let since = clock - slot * period - 2.0 - hash(n * 1.7) * (period - walk - 4.0);
+    if (since < 0.0 || since > walk) {
+        return 0.0;
     }
     let aspect = u.res.x / u.res.y;
-    let side = select(-1.0, 1.0, hash(n * 4.7) > 0.5);
-    let reach = 0.36 + (aspect * 0.5 - 0.50) * hash(n * 6.1);
-    // Which way is clear of every trunk is only worked out near the eyes' height.
-    let lift = 0.012 + 0.016 * hash(n * 8.3);
-    if (abs(w.y - base.y - 0.10) > 0.16) {
-        return vec3f(0.0);
+    let way = select(-1.0, 1.0, hash(n * 2.3) > 0.5);
+    let span = aspect * 0.5 + 0.25;
+    let x0 = way * (-span + 2.0 * span * since / walk);
+    let size = 0.36;
+    let step_rate = 2.1;
+    let ph = since * step_rate;
+    let bob = 0.012 * abs(sin(ph));
+    let foot = base.y + 0.075;
+    if (abs(w.x - x0) > 0.30 * size + 0.1 || w.y < foot - 0.02 || w.y > foot + size * 1.1) {
+        return 0.0;
     }
-    // Look for a gap between the trunks, sliding outwards from the first try.
-    var x = base.x + side * reach;
-    var found = false;
-    for (var i = 0.0; i < 12.0; i += 1.0) {
-        let tx = base.x + side * (reach + 0.03 * i);
-        let top = brush_top(tx, base) - lift;
-        var seen = 0.0;
-        for (var r = 0.0; r < 3.0; r += 1.0) {
-            let probe = trunks(vec2f(tx + 0.012, top), base, vec3f(1.0), r).x
-                      * trunks(vec2f(tx - 0.012, top), base, vec3f(1.0), r).x
-                      * trunks(vec2f(tx, top), base, vec3f(1.0), r).x;
-            seen = max(seen, 1.0 - probe);
-        }
-        if (seen < 0.05) {
-            x = tx;
-            found = true;
-            break;
-        }
+    // In the figure's own units: feet on 0, head near 1, facing +x.
+    let p = vec2f((w.x - x0) * way / size, (w.y - foot - bob) / size);
+    var d = seg(p, vec2f(-0.02, 0.52), vec2f(0.02, 0.76)) - 0.10;
+    d = min(d, length(p - vec2f(0.01, 0.77)) - 0.115);
+    // A small head set low on the shoulders, pointed at the crown.
+    d = min(d, seg(p, vec2f(0.07, 0.88), vec2f(0.06, 0.95)) - 0.055);
+    for (var s = 0.0; s < 2.0; s += 1.0) {
+        let a = ph + s * 3.14159;
+        let hip = vec2f(0.0, 0.52);
+        let ankle = vec2f(0.20 * sin(a), 0.03 + 0.09 * max(cos(a), 0.0));
+        let knee = (hip + ankle) * 0.5 + vec2f(0.055, 0.0);
+        d = min(d, seg(p, hip, knee) - 0.085);
+        d = min(d, seg(p, knee, ankle) - 0.060);
+        d = min(d, length(p - ankle - vec2f(0.05, -0.02)) - 0.06);
+        // The long arms swing against the legs.
+        let shoulder = vec2f(0.02, 0.77);
+        let hand = vec2f(0.27 * sin(a + 3.14159), 0.34);
+        let elbow = (shoulder + hand) * 0.5 + vec2f(-0.06, 0.0);
+        d = min(d, seg(p, shoulder, elbow) - 0.045);
+        d = min(d, seg(p, elbow, hand) - 0.040);
     }
-    if (!found) {
-        return vec3f(0.0);
-    }
-    // Tucked in at the top of the brush.
-    let at = vec2f(x, brush_top(x, base) - lift);
-    var d = w - at;
-    if (abs(d.x) > 0.06 || abs(d.y) > 0.05) {
-        return vec3f(0.0);
-    }
-    // They open, blink once or twice, and are gone.
-    var open = smoothstep(0.0, 0.5, since) * smoothstep(stay, stay - 0.15, since);
-    open *= 1.0 - exp(-pow((since - stay * 0.6) / 0.07, 2.0));
-    let gap = 0.0125 + 0.004 * hash(n * 9.9);
-    // Slanted down towards the middle, which is what makes them unfriendly.
-    let inward = -sign(d.x);
-    var e = vec2f(abs(d.x) - gap, d.y);
-    e.y += e.x * 0.45;
+    // Shaggy edge.
+    d += 0.014 * (noise2(p * 38.0 + 3.0) - 0.5);
     let px = u.scale / u.res.y;
-    let lid = 0.0046 * open * max(0.0, 1.0 - pow(e.x / 0.0085, 2.0));
-    let shape = smoothstep(px, -px, abs(e.y) - lid) * step(abs(e.x), 0.0085) * step(0.0002, lid);
-    let slit = smoothstep(0.0006, 0.0016, abs(e.x - 0.0 * inward));
-    let tint = select(vec3f(1.0, 0.70, 0.08), vec3f(0.50, 1.0, 0.25), hash(n * 3.3) > 0.55);
-    // Leaves in front break them up.
-    let leaves = 0.45 + 0.55 * smoothstep(0.30, 0.65, noise2(vec2f(w.x * 150.0, w.y * 190.0)));
-    return tint * leaves * (shape * (0.25 + 0.75 * slit) + 0.10 * open * exp(-length(e * vec2f(1.0, 1.6)) * 160.0));
+    return smoothstep(px, -px, d * size);
 }
 
 fn scene(p: vec2f) -> vec3f {
@@ -373,7 +394,7 @@ fn scene(p: vec2f) -> vec3f {
     let w = (p - vec2f(aspect * 0.5, 0.5)) * u.scale + u.offset;
     let t = u.time;
     // The whole hearth creeps from side to side so nothing sits still for long.
-    let base = vec2f(0.12 * sin(t / 143.0), -0.23 + 0.008 * sin(t / 59.0));
+    let base = hearth_base(t);
     // How big the hearth looks: smaller is further off.
     let hearth = base - vec2f(0.0, 0.10);
     let q = (w - hearth) / 0.58;
@@ -388,6 +409,10 @@ fn scene(p: vec2f) -> vec3f {
         col += vec3f(0.55, 0.62, 0.8) * smoothstep(0.08 + 0.14 * pow(hash(h * 313.0), 3.0), 0.02, length(fract(g) - c))
              * (0.7 + 0.3 * sin(t * (1.0 + hash(h * 71.0)) + h * 900.0)) * smoothstep(-0.05, 0.3, w.y);
     }
+    // The far ground, pale where mist lies along the horizon and darker towards us.
+    let far = w.y - base.y;
+    col = mix(col, mix(vec3f(0.006, 0.008, 0.016), vec3f(0.038, 0.052, 0.098), smoothstep(0.0, 0.24, far)),
+              smoothstep(0.26, 0.21, far));
     // Firelight hanging in the air and pooled on the ground.
     col += vec3f(0.20, 0.060, 0.012) * f * exp(-length(q * vec2f(1.0, 1.25)) * 3.6)
          + vec3f(0.07, 0.022, 0.005) * f * exp(-length(q * vec2f(0.8, 1.0)) * 1.3);
@@ -402,11 +427,12 @@ fn scene(p: vec2f) -> vec3f {
         col = mix(col, (dirt * litter + scorch) * (1.0 - 0.5 * ring), ground);
     }
 
+    col = trunks(w, base, col, -2.0);
+    col = trunks(w, base, col, -1.0);
     col = trunks(w, base, col, 0.0);
+    col = mix(col, vec3f(0.0008, 0.0010, 0.0018), bigfoot(w, base));
     col = trunks(w, base, col, 1.0);
     col = underbrush(w, base, col);
-    // In the brush, behind the nearest trunks.
-    col += eyes(w, base);
     col = trunks(w, base, col, 2.0);
 
     // Smoke, lit orange near the fire and fading as it climbs.
@@ -421,7 +447,8 @@ fn scene(p: vec2f) -> vec3f {
     if (abs(q.x) < 0.45 && q.y > -0.18 && q.y < 0.72) {
         // Back of the stone ring, then logs, embers, flames and the front stones.
         for (var i = -4.0; i <= 4.0; i += 1.0) {
-            col = stone(q, vec2f(i * 0.078, 0.004 - 0.0016 * i * i + 0.01), 0.040 + 0.012 * hash(i + 30.0), col, i + 3.0);
+            let at = vec2f(i * 0.078 + 0.030 * (hash(i + 11.0) - 0.5), 0.014 - 0.0016 * i * i + 0.014 * (hash(i + 21.0) - 0.5));
+            col = stone(q, at, 0.026 + 0.034 * pow(hash(i + 30.0), 1.3), col, i + 3.0);
         }
         col = log_at(q, vec2f(-0.21, 0.000), vec2f(0.12, 0.085), 0.027, col, 1.0);
         col = log_at(q, vec2f(0.22, -0.006), vec2f(-0.10, 0.100), 0.025, col, 5.0);
@@ -435,8 +462,13 @@ fn scene(p: vec2f) -> vec3f {
         col = log_at(q, vec2f(-0.19, -0.040), vec2f(0.16, -0.012), 0.028, col, 9.0);
         col = log_at(q, vec2f(0.20, -0.052), vec2f(0.03, 0.006), 0.022, col, 13.0);
         for (var i = -4.0; i <= 4.0; i += 1.0) {
-            let x = i * 0.084 + 0.012 * (hash(i + 7.0) - 0.5);
-            col = stone(q, vec2f(x, -0.092 + 0.0036 * i * i), 0.047 + 0.014 * hash(i + 50.0), col, i + 20.0);
+            let x = i * 0.084 + 0.034 * (hash(i + 7.0) - 0.5);
+            let y = -0.092 + 0.0036 * i * i + 0.016 * (hash(i + 17.0) - 0.5);
+            col = stone(q, vec2f(x, y), 0.030 + 0.036 * pow(hash(i + 50.0), 1.2), col, i + 20.0);
+            // A small one wedged in beside some of them.
+            if (hash(i + 90.0) > 0.55) {
+                col = stone(q, vec2f(x + 0.05 + 0.02 * hash(i + 91.0), y - 0.012), 0.016 + 0.010 * hash(i + 92.0), col, i + 40.0);
+            }
         }
     }
     return col + sparks(hearth + (w - hearth) / 0.66, hearth);

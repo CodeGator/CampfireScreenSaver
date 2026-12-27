@@ -1,7 +1,7 @@
 # CampfireScreenSaver
 
 A screen saver for Windows, written in Rust: a campfire in a clearing, with stars between the
-trunks and now and then a pair of eyes in the brush. It shows on the main monitor; any others
+trunks and now and then something tall walking past in the dark. It shows on the main monitor; any others
 stay black.
 
 <p align="center">
@@ -70,7 +70,6 @@ The installer is not code-signed, so Windows may warn before running it.
 | --- | --- |
 | Quality | Low, Medium or High. Choose a lower one if it stutters or the computer runs hot |
 | Embers | Few, some or many |
-| Watching Eyes | Off, rarely (every 45 seconds or so), or now and then (every 15) |
 | Smoke | None, light or thick |
 | Activity | From 1, calm, to 5, lively |
 | Go Dark After | 15 minutes, 30 minutes, 1 hour, or never, to protect the display |

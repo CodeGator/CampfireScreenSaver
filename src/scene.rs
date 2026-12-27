@@ -6,6 +6,8 @@ use bytemuck::{Pod, Zeroable};
 
 /// The time between frames, in seconds.
 pub const STEP: f32 = 1.0 / 60.0;
+/// The seconds from one walk past in the background to the next.
+const WALK_EVERY: f32 = 90.0;
 /// How long the picture takes to fade once its time is up.
 const FADE_OUT: f32 = 20.0;
 
@@ -20,7 +22,7 @@ struct Uniforms {
     offset: [f32; 2],
     scale: f32,
     embers: f32,
-    eyes_every: f32,
+    walk_every: f32,
     smoke: f32,
 }
 
@@ -54,7 +56,6 @@ pub struct Scene {
     place: Place,
     pace: f32,
     embers: f32,
-    eyes_every: f32,
     smoke: f32,
 }
 
@@ -111,7 +112,6 @@ impl Scene {
             place,
             pace: options.pace(),
             embers: options.embers(),
-            eyes_every: options.eyes_period(),
             smoke: options.smoke(),
         }
     }
@@ -134,7 +134,7 @@ impl Scene {
             offset: self.place.offset,
             scale: self.place.scale,
             embers: self.embers,
-            eyes_every: self.eyes_every,
+            walk_every: WALK_EVERY,
             smoke: self.smoke,
         };
         gpu.queue
