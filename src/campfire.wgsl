@@ -281,14 +281,14 @@ fn trunks(w: vec2f, base: vec2f, col: vec3f, depth: f32) -> vec3f {
 
 // Ferns and brush along the edge of the clearing.
 fn brush_top(x: f32, base: vec2f) -> f32 {
-    let clear = smoothstep(0.12, 0.45, abs(x - base.x));
-    return base.y + 0.030 + (0.020 + 0.090 * noise(x * 7.0 + 3.0)) * (0.35 + 0.65 * clear)
-         + 0.022 * noise(x * 31.0) * clear;
+    let clear = smoothstep(0.16, 0.50, abs(x - base.x));
+    return base.y + 0.040 + (0.040 + 0.150 * noise(x * 6.0 + 3.0)) * (0.45 + 0.55 * clear)
+         + 0.040 * noise(x * 27.0) * clear + 0.015 * noise(x * 70.0);
 }
 
 fn underbrush(w: vec2f, base: vec2f, col: vec3f) -> vec3f {
     let top = brush_top(w.x, base);
-    let foot = base.y - 0.015 - 0.05 * smoothstep(0.2, 0.7, abs(w.x - base.x));
+    let foot = base.y - 0.030 - 0.07 * smoothstep(0.2, 0.7, abs(w.x - base.x));
     if (w.y > top + 0.035 || w.y < foot - 0.03) {
         return col;
     }
@@ -316,8 +316,36 @@ fn eyes(w: vec2f, base: vec2f) -> vec3f {
     }
     let aspect = u.res.x / u.res.y;
     let side = select(-1.0, 1.0, hash(n * 4.7) > 0.5);
-    let x = base.x + side * (0.36 + (aspect * 0.5 - 0.50) * hash(n * 6.1));
-    let at = vec2f(x, base.y + 0.030 + 0.030 * hash(n * 8.3));
+    let reach = 0.36 + (aspect * 0.5 - 0.50) * hash(n * 6.1);
+    // Which way is clear of every trunk is only worked out near the eyes' height.
+    let lift = 0.012 + 0.016 * hash(n * 8.3);
+    if (abs(w.y - base.y - 0.10) > 0.16) {
+        return vec3f(0.0);
+    }
+    // Look for a gap between the trunks, sliding outwards from the first try.
+    var x = base.x + side * reach;
+    var found = false;
+    for (var i = 0.0; i < 12.0; i += 1.0) {
+        let tx = base.x + side * (reach + 0.03 * i);
+        let top = brush_top(tx, base) - lift;
+        var seen = 0.0;
+        for (var r = 0.0; r < 3.0; r += 1.0) {
+            let probe = trunks(vec2f(tx + 0.012, top), base, vec3f(1.0), r).x
+                      * trunks(vec2f(tx - 0.012, top), base, vec3f(1.0), r).x
+                      * trunks(vec2f(tx, top), base, vec3f(1.0), r).x;
+            seen = max(seen, 1.0 - probe);
+        }
+        if (seen < 0.05) {
+            x = tx;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        return vec3f(0.0);
+    }
+    // Tucked in at the top of the brush.
+    let at = vec2f(x, brush_top(x, base) - lift);
     var d = w - at;
     if (abs(d.x) > 0.06 || abs(d.y) > 0.05) {
         return vec3f(0.0);
@@ -335,7 +363,9 @@ fn eyes(w: vec2f, base: vec2f) -> vec3f {
     let shape = smoothstep(px, -px, abs(e.y) - lid) * step(abs(e.x), 0.0085) * step(0.0002, lid);
     let slit = smoothstep(0.0006, 0.0016, abs(e.x - 0.0 * inward));
     let tint = select(vec3f(1.0, 0.70, 0.08), vec3f(0.50, 1.0, 0.25), hash(n * 3.3) > 0.55);
-    return tint * (shape * (0.25 + 0.75 * slit) + 0.10 * open * exp(-length(e * vec2f(1.0, 1.6)) * 160.0));
+    // Leaves in front break them up.
+    let leaves = 0.45 + 0.55 * smoothstep(0.30, 0.65, noise2(vec2f(w.x * 150.0, w.y * 190.0)));
+    return tint * leaves * (shape * (0.25 + 0.75 * slit) + 0.10 * open * exp(-length(e * vec2f(1.0, 1.6)) * 160.0));
 }
 
 fn scene(p: vec2f) -> vec3f {
@@ -375,9 +405,9 @@ fn scene(p: vec2f) -> vec3f {
     col = trunks(w, base, col, 0.0);
     col = trunks(w, base, col, 1.0);
     col = underbrush(w, base, col);
-    col = trunks(w, base, col, 2.0);
-    // Last, so that no trunk can hide them.
+    // In the brush, behind the nearest trunks.
     col += eyes(w, base);
+    col = trunks(w, base, col, 2.0);
 
     // Smoke, lit orange near the fire and fading as it climbs.
     if (q.y > 0.2 && abs(q.x) < 0.6 + q.y * 0.3) {
