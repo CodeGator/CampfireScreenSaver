@@ -21,10 +21,12 @@ published and the next branch exists.
 1. **Check.** The tree is clean but for what is meant to go. `cargo fmt --all --check`,
    `cargo clippy --all-targets -- -D warnings` and `cargo test` pass. `RUST_VERSION` in both
    workflows matches `rustc --version`.
-2. **Merge the version branch into `main`** and push it as the release: `git switch main`,
-   `git pull --ff-only`, `git merge --ff-only <version>`, `git push origin main`, then
-   `git push origin main:release`. `main` is kept linear. The second push starts the **Release**
-   workflow.
+2. **Merge the version branch into `main`** and push it as the release. First
+   `git push origin <version>` and wait for its **Check** run to pass
+   (`gh run watch <id> --exit-status`): GitHub refuses a push to `main` of a commit that has not
+   passed it. Then `git switch main`, `git pull --ff-only`, `git merge --ff-only <version>`,
+   `git push origin main`, and `git push origin main:release`. `main` is kept linear. The last
+   push starts the **Release** workflow.
 3. **Wait for both workflows** (`gh run list`, `gh run watch <id>`): **Release**, which drafts
    `CampfireScreenSaver v<version>`, and **Check** on `main`.
 4. **Check the draft's assets and checksums** (the installer, the portable zip and
