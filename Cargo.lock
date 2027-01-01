@@ -8,12 +8,14 @@ version = "0.5.0"
 dependencies = [
  "bytemuck",
  "flate2",
+ "naga",
  "png",
  "pollster",
  "raw-window-handle",
  "serde",
  "serde_json",
  "wgpu",
+ "windows",
  "windows-sys",
 ]
 

@@ -68,12 +68,40 @@ impl Scene {
         place: Place,
     ) -> Self {
         let device = &gpu.device;
-        let shader = device.create_shader_module(wgpu::include_wgsl!("campfire.wgsl"));
+        let vertex = compiled(
+            device,
+            "vs",
+            include_bytes!(concat!(env!("OUT_DIR"), "/campfire.vs.dxbc")),
+        );
+        let fragment = compiled(
+            device,
+            "fs",
+            include_bytes!(concat!(env!("OUT_DIR"), "/campfire.fs.dxbc")),
+        );
+        // A compiled shader cannot be asked what it binds, so it is said here.
+        let bindings = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&bindings)],
+            immediate_size: 0,
+        });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("campfire"),
-            layout: None,
+            layout: Some(&layout),
             vertex: wgpu::VertexState {
-                module: &shader,
+                module: &vertex,
                 entry_point: Some("vs"),
                 compilation_options: Default::default(),
                 buffers: &[],
@@ -82,7 +110,7 @@ impl Scene {
             depth_stencil: None,
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
-                module: &shader,
+                module: &fragment,
                 entry_point: Some("fs"),
                 compilation_options: Default::default(),
                 targets: &[Some(format.into())],
@@ -98,7 +126,7 @@ impl Scene {
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
-            layout: &pipeline.get_bind_group_layout(0),
+            layout: &bindings,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniforms.as_entire_binding(),
@@ -165,6 +193,24 @@ impl Scene {
             }
         }
         gpu.queue.submit([encoder.finish()]);
+    }
+}
+
+/// One stage of campfire.wgsl, as build.rs compiled it.
+fn compiled(device: &wgpu::Device, entry: &str, code: &'static [u8]) -> wgpu::ShaderModule {
+    // SAFETY: The code is what Direct3D's compiler made of our own shader, and its one binding
+    // matches the pipeline layout it is used with.
+    unsafe {
+        device.create_shader_module_passthrough(wgpu::ShaderModuleDescriptorPassthrough {
+            label: Some("campfire"),
+            entry_points: std::borrow::Cow::Borrowed(&[wgpu::PassthroughShaderEntryPoint {
+                name: std::borrow::Cow::Borrowed(entry),
+                workgroup_size: (0, 0, 0),
+            }]),
+            // Direct3D takes what its older compiler makes in the same place as DXIL.
+            dxil: Some(std::borrow::Cow::Borrowed(code)),
+            ..Default::default()
+        })
     }
 }
 

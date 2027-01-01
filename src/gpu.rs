@@ -21,9 +21,12 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|e| format!("No usable graphics adapter: {e}"))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .map_err(|e| format!("The graphics device failed to start: {e}"))?;
+        // For the shader that build.rs compiled.
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::PASSTHROUGH_SHADERS,
+            ..Default::default()
+        }))
+        .map_err(|e| format!("The graphics device failed to start: {e}"))?;
 
         // Left to itself, wgpu panics on an error. Keep it, to be reported
         // once the screen has been given back.

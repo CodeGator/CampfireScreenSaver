@@ -1,6 +1,9 @@
-//! Embeds the manifest, and builds the list of open source components for the
-//! About window, from Cargo.lock and each component's own package. The list is
-//! stored compressed in OUT_DIR/licenses.json.z.
+//! Embeds the manifest, compiles the shader, and builds the list of open source
+//! components for the About window, from Cargo.lock and each component's own
+//! package. The list is stored compressed in OUT_DIR/licenses.json.z.
+//!
+//! The shader is compiled here because Direct3D's compiler takes many seconds
+//! over it, which is too long to wait each time the screen saver starts.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +19,104 @@ fn main() {
     );
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.lock");
+    println!("cargo:rerun-if-changed=src/campfire.wgsl");
+    shaders();
     licenses();
+}
+
+// ----- the shader -----
+
+/// Compiles each stage of campfire.wgsl to OUT_DIR/campfire.<entry point>.dxbc.
+fn shaders() {
+    use naga::back::hlsl;
+
+    let source = std::fs::read_to_string("src/campfire.wgsl").expect("read campfire.wgsl");
+    let module = naga::front::wgsl::parse_str(&source)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+    let info = naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::empty(),
+    )
+    .validate(&module)
+    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+
+    // The uniforms go in register b0, where wgpu puts the only buffer of a pipeline layout.
+    let mut options = hlsl::Options {
+        shader_model: hlsl::ShaderModel::V5_1,
+        fake_missing_bindings: false,
+        ..Default::default()
+    };
+    options.binding_map.insert(
+        naga::ResourceBinding {
+            group: 0,
+            binding: 0,
+        },
+        hlsl::BindTarget::default(),
+    );
+
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+    for (stage, entry, target) in [
+        (naga::ShaderStage::Vertex, "vs", c"vs_5_1"),
+        (naga::ShaderStage::Fragment, "fs", c"ps_5_1"),
+    ] {
+        let mut text = String::new();
+        let pipeline = hlsl::PipelineOptions {
+            entry_point: Some((stage, entry.to_string())),
+            ..Default::default()
+        };
+        let written = hlsl::Writer::new(&mut text, &options, &pipeline)
+            .write(&module, &info, None)
+            .expect("write HLSL");
+        let name = written.entry_point_names[0]
+            .as_ref()
+            .expect("HLSL entry point");
+        let code = compile(
+            &text,
+            &std::ffi::CString::new(name.as_str()).unwrap(),
+            target,
+        );
+        std::fs::write(out.join(format!("campfire.{entry}.dxbc")), code).expect("write shader");
+    }
+}
+
+/// Compiles one HLSL entry point with the compiler that comes with Windows.
+fn compile(source: &str, entry: &std::ffi::CStr, target: &std::ffi::CStr) -> Vec<u8> {
+    use windows::Win32::Graphics::Direct3D::Fxc::{D3DCOMPILE_ENABLE_STRICTNESS, D3DCompile};
+    use windows::core::PCSTR;
+
+    let (mut code, mut errors) = (None, None);
+    // SAFETY: The source's true length is given, the names are NUL terminated, and the
+    // results are locals for the call to fill.
+    let result = unsafe {
+        D3DCompile(
+            source.as_ptr().cast(),
+            source.len(),
+            PCSTR::null(),
+            None,
+            None,
+            PCSTR(entry.as_ptr().cast()),
+            PCSTR(target.as_ptr().cast()),
+            D3DCOMPILE_ENABLE_STRICTNESS,
+            0,
+            &mut code,
+            Some(&mut errors),
+        )
+    };
+    let bytes = |blob: &windows::Win32::Graphics::Direct3D::ID3DBlob| {
+        // SAFETY: A blob's pointer and size describe the bytes it holds while it lives.
+        unsafe {
+            std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
+        }
+        .to_vec()
+    };
+    if let Err(error) = result {
+        let messages = errors.as_ref().map(bytes).unwrap_or_default();
+        panic!(
+            "The shader does not compile: {error}\n{}",
+            String::from_utf8_lossy(&messages)
+        );
+    }
+    bytes(&code.expect("compiled shader"))
 }
 
 // ----- the open-source components -----
