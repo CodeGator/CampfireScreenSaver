@@ -1,8 +1,8 @@
 # CampfireScreenSaver
 
-A screen saver for Windows, written in Rust: a campfire in a clearing, with stars between the
-trunks and now and then something tall walking past in the dark. It shows on the main monitor; any others
-stay black.
+A screen saver for Windows, written in Rust: a campsite at night, with a tent, a campfire, pines
+and a low moon. Each time it starts, and every five minutes after, the camp is pitched afresh under
+a sky of another colour. It shows on the main monitor; any others stay black.
 
 <p align="center">
   <a href="https://github.com/CodeGator/CampfireScreenSaver/actions/workflows/check.yml?query=branch%3Amain"><img alt="Check status" src="https://img.shields.io/github/actions/workflow/status/CodeGator/CampfireScreenSaver/check.yml?branch=main&style=flat-square&label=check&labelColor=16222c&logo=github&logoColor=white"></a>
@@ -17,7 +17,7 @@ stay black.
   <a href="https://github.com/CodeGator/CampfireScreenSaver/releases/latest"><img alt="Download CampfireScreenSaver for Windows" height="40" src="https://img.shields.io/badge/Download%20for%20Windows-16222c?style=for-the-badge"></a>
 </p>
 
-![A campfire in a dark wood](docs/images/campfire.png)
+![A tent and a campfire among pines under a big moon](docs/images/campfire.png)
 
 ## Install
 

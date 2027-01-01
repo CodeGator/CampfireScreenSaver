@@ -7,7 +7,7 @@ use crate::scene::{Place, Scene};
 
 const WIDTH: u32 = 1720;
 const HEIGHT: u32 = 720;
-/// Something is walking past in the background at this moment.
+/// The moment that is drawn.
 const SECONDS: f32 = 11.0;
 
 fn picture(gpu: &Gpu, options: &Options, place: Place) -> Vec<u8> {
@@ -134,7 +134,7 @@ fn frame_time() {
             .poll(wgpu::PollType::wait_indefinitely())
             .unwrap();
     };
-    // At moments when the walker is out and when it is not.
+    // At a few moments.
     for start in [11.0, 25.0, 60.0, 100.0] {
         let options = Options::default();
         let scene = Scene::new(&gpu, &options, format, 7, Place::MAIN);
